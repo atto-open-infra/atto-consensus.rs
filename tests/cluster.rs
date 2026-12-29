@@ -33,6 +33,40 @@ fn cluster() {
     let mut store = store.unwrap();
     match phase.as_str() {
         "create" => {
+            let mut rival = connect(cluster_id).unwrap();
+            let mut old = store.try_acquire("balance", 1, 30).unwrap();
+            assert!(matches!(
+                rival.try_acquire("balance", 2, 5),
+                Err(Error::PreconditionFailed)
+            ));
+            let epoch = old.epoch();
+            let revision = store.publish(&old, 0, b"before".to_vec()).unwrap();
+            assert_eq!(
+                store.publish(&old, 0, vec![]),
+                Err(Error::PreconditionFailed)
+            );
+            store.renew(&mut old, 2).unwrap();
+            assert_eq!(old.epoch(), epoch);
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            let next = loop {
+                match rival.try_acquire("balance", 2, 30) {
+                    Ok(g) => break g,
+                    Err(Error::PreconditionFailed) if std::time::Instant::now() < until => {
+                        std::thread::sleep(std::time::Duration::from_millis(500))
+                    }
+                    _ => panic!("lease takeover failed"),
+                }
+            };
+            assert!(next.epoch() > epoch);
+            assert_eq!(
+                store.publish(&old, revision, b"stale".to_vec()),
+                Err(Error::PreconditionFailed)
+            );
+            assert_eq!(store.renew(&mut old, 5), Err(Error::PreconditionFailed));
+            assert_eq!(store.release(old), Err(Error::PreconditionFailed));
+            rival.publish(&next, revision, b"after".to_vec()).unwrap();
+            rival.release(next).unwrap();
+            println!("lease contention, renewal, expiry, takeover and stale operations verified");
             assert!(connect(cluster_id ^ 1).is_err());
             let a = authority::create(&mut store, "order", "a", b"pending".to_vec()).unwrap();
             assert_eq!(a.epoch, 1);
@@ -56,6 +90,10 @@ fn cluster() {
             authority::commit(&mut store, "order", &b.guard(), b"committed".to_vec()).unwrap();
         }
         "recover" => {
+            assert_eq!(
+                store.read_value("balance").unwrap().unwrap().bytes,
+                b"after"
+            );
             let a = authority::read(&store, "order").unwrap();
             assert_eq!(
                 (a.owner.as_str(), a.epoch, a.payload.as_slice()),

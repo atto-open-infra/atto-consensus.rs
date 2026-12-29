@@ -164,3 +164,4 @@ impl ObjectStore for EtcdStore {
         Ok(self.version(key, header.revision()))
     }
 }
+pub mod lock;
