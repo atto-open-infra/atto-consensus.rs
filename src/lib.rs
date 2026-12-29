@@ -203,3 +203,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(feature = "etcd")]
+pub mod etcd;

@@ -10,3 +10,12 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all-targets
+  raft:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update -qq && sudo apt-get install -y protobuf-compiler
+      - run: cargo clippy --features etcd --all-targets -- -D warnings
+      - run: cargo test --features etcd --all-targets
+      - run: bash tests/cluster.sh
