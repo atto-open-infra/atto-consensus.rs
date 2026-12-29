@@ -58,8 +58,8 @@ impl EtcdStore {
         }
         let timeout = Duration::from_secs(4);
         let tls = TlsOptions::new()
-            .ca_certificate(Certificate::from_pem(ca.to_vec()))
-            .identity(Identity::from_pem(cert.to_vec(), private_key.to_vec()));
+            .ca_certificate(Certificate::from_pem(ca))
+            .identity(Identity::from_pem(cert, private_key));
         let options = ConnectOptions::new()
             .with_tls(tls)
             .with_connect_timeout(timeout)
