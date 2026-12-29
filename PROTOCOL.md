@@ -5,3 +5,20 @@ Configure three independent Ed25519 verifying keys in one fixed order and a uniq
 Two distinct signatures must cover the same transition. Every pair of majorities intersects. Under crash faults and durable single voting this prevents conflicting certificates for an actor epoch. Split votes can block progress permanently. There is no election, reconfiguration or Byzantine fault tolerance.
 
 The consumer validates actor, owner and epoch against decoded records, verifies the certificate, then replaces exactly the observed parent with a conditional write. A certificate is insufficient for unguarded writes. Keep external effects fenced separately. Fixed test keys are public fixtures only.
+
+## Optional etcd locks
+
+Run on a blocking host worker. Provision a dedicated authenticated cluster
+and authorize a unique namespace per trust domain. Only the authority may
+access /atto-lock/atto/v1/ in etcd. Never expose its client credentials to
+guests. Treat numeric owner incarnations as host-assigned metadata.
+A resource names a single protected byte value. The lease key modification
+revision and the expected value revision are compared in one transaction.
+A successful renewal replaces the attached lease and advances its generation
+while retaining the acquisition epoch. TTL is in seconds, 1 to 300. Expiry
+means etcd removed the attached key. Release consumes the grant. Abandoned
+or detached leases expire server-side. Rate-limit acquisition and renewal.
+A failed RPC has unknown outcome. Reconcile by reading application state,
+use application request IDs and wait for expiry if a grant was lost. Never
+assume this protocol fences other databases, survives cluster rollback,
+provides fair queuing or elects a new application leader automatically.
