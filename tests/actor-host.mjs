@@ -88,16 +88,19 @@ console.log('compiled transaction entry, Worker actor and native Mini balance 65
 
 const {TransferProvider}=await import('../host/transfer.mjs');
 const {transfer}=await import('../target/transfer.mjs');
-const transfers=node=>new TransferProvider({
-  binary:resolve('target/debug/examples/transfer'),
+const transfers=(node,binary=resolve('target/debug/examples/transfer'))=>new TransferProvider({
+  binary,
   env:{ATTO_NAMESPACE:'actor-host',ATTO_TLS_DIR:process.env.ATTO_FIXTURES,
        ATTO_CLUSTER_ID:process.env.ATTO_CLUSTER_ID,ATTO_ENDPOINTS:'https://127.0.0.1:1237'+node}
 });
 const request={operationId:101n,owner:1n,from:42n,to:43n};
 const peer=transfers(2);
 await assert.rejects(peer.resolve(request,10n),{code:'E_COORDINATION_OUTCOME_UNKNOWN'});
-// Deliberately discard the successful reply, then reconcile on another process.
-await transfer(transfers(1),request,10n);
+// Simulate process death between durable commit and delivery of the reply.
+const {writeFileSync}=await import('node:fs');
+const dropReply=resolve('target/drop-reply');
+writeFileSync(dropReply,'#!/bin/sh\ntarget/debug/examples/transfer "$@" >/dev/null || exit 1\nexit 42\n',{mode:0o700});
+await assert.rejects(transfer(transfers(1,dropReply),request,10n),{code:'E_COORDINATION_OUTCOME_UNKNOWN'});
 const decision=await peer.resolve(request,10n);
 assert.equal(await transfer(transfers(3),request,10n),decision);
 assert.equal(await peer.cancelOrResolve(request,10n),decision);
