@@ -100,7 +100,7 @@ fn cluster() {
                     &read("probe.key"),
                 )
                 .unwrap();
-                for (key, value) in [("42", 65_i64), ("43", 7_i64)] {
+                for (key, value) in [("42", 60_i64), ("43", 7_i64)] {
                     assert_eq!(
                         host.read_value(key).unwrap().unwrap().bytes,
                         value.to_be_bytes()

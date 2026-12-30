@@ -42,6 +42,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     let mut input = io::stdin().lock();
     let mut used = false;
+    let mut read = false;
     let result = (|| -> io::Result<()> {
         reply(&format!("grant {}", guard.epoch()))?;
         loop {
@@ -54,6 +55,23 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             let fields: Vec<_> = line.split_whitespace().collect();
             match fields.as_slice() {
+                ["snapshot"] if !used && !read => {
+                    read = true;
+                    match store.read_value(resource) {
+                        Ok(None) => reply("point 0 0")?,
+                        Ok(Some(point)) => {
+                            let Ok(raw) = <[u8; 8]>::try_from(point.bytes) else {
+                                return reply("invalid");
+                            };
+                            reply(&format!(
+                                "point {} {}",
+                                point.revision,
+                                i64::from_be_bytes(raw)
+                            ))?;
+                        }
+                        Err(_) => return reply("unknown"),
+                    }
+                }
                 ["release"] => return Ok(()),
                 ["write", rev, value] if !used => {
                     let (Ok(revision), Ok(amount)) = (rev.parse::<i64>(), value.parse::<i64>())

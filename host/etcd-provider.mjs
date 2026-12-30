@@ -57,6 +57,16 @@ export class EtcdProvider {
     } catch(error) {child.stdin.end();throw error;}
   }
 
+  async snapshot(grant) {
+    const slot=this.#grants.get(grant);
+    if(!slot||slot.used||slot.read)throw failure('E_STALE_HANDLE');
+    slot.read=true;
+    const reply=await slot.rpc('snapshot');
+    const match=/^point ([0-9]+) (-?[0-9]+)$/.exec(reply);
+    if(!match)throw failure('E_SNAPSHOT');
+    return Object.freeze({revision:int64(BigInt(match[1])),value:int64(BigInt(match[2]))});
+  }
+
   async publish(grant,revision,value) {
     const slot=this.#grants.get(grant);
     if(!slot||slot.used)throw failure('E_STALE_HANDLE');

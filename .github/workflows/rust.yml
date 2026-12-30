@@ -21,10 +21,25 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.js
-          ref: d550a9ae04e3e9f2388c1a173a0cbe3827f6b846
+          ref: 3c33eeaf1d02327186988bf2f0227c8822ca8e67
           path: actor-host
           persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.mini
+          ref: 0519b42c21649cc251456837a5122dde04999835
+          path: mini
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
       - run: cargo build --features etcd --example actor_grant
+      - run: cargo build --locked --manifest-path mini/Cargo.toml
+      - run: |
+          node --test actor-host/tests/actor-coordination.test.mjs actor-host/tests/durable-lock-queues*.mjs actor-host/tests/durable-queue-*.mjs
+          node tests/compile-balance.mjs
+          mini/target/debug/atto-mini emit-object < actor-host/tests/fixtures/coordination/balance.atto > target/balance.o
+          cc -std=c11 -Wall -Werror tests/balance.c target/balance.o -o target/balance
       - run: bash tests/cluster.sh
         env:
           ATTO_ACTOR_HOST: actor-host/src/actor-coordination.mjs

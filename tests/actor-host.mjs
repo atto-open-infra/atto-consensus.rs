@@ -45,3 +45,35 @@ gate.resolve();
 await assert.rejects(cancelled,{name:'AbortError'});
 await second.run(job(6,43),write=>write(0n,7n));
 console.log('actor host verified retirement during acquisition and immediate reacquisition');
+
+const {main}=await import('../target/balance.mjs');
+const {execFile}=await import('node:child_process');
+const native=(balance,delta)=>new Promise((resolve,reject)=>{
+  const child=execFile('target/balance',[],{timeout:3000,maxBuffer:128},(err,out)=>{
+    if(err)return reject(err);
+    if(!/^-?[0-9]+\n$/.test(out))return reject(new Error('invalid native reply'));
+    resolve(BigInt(out.trim()));
+  });
+  child.stdin.on('error',reject);
+  child.stdin.end(balance+' '+delta+'\n');
+});
+const jsRevision=await second.runTransition(job(7),main,10n);
+assert.ok(jsRevision>next);
+await assert.rejects(second.runTransition(job(8),main,(1n<<63n)-1n),/OVERFLOW/);
+const third=new ActorCoordination(4,provider(3));
+await third.run(job(9),async (write,signal,snapshot)=>{
+  const point=await snapshot();
+  assert.deepEqual(point,{revision:jsRevision,value:75n});
+  const updated=await native(point.value,-15n);
+  assert.equal(updated,60n);
+  signal.throwIfAborted();
+  return write(point.revision,updated);
+});
+await assert.rejects(third.run(job(10),async (write,signal,snapshot)=>{
+  const point=await snapshot();
+  return write(point.revision,await native(point.value,(1n<<63n)-1n));
+}),{code:3});
+await second.run(job(11),async (_write,_signal,snapshot)=>{
+  assert.equal((await snapshot()).value,60n);
+});
+console.log('compiled JS and native Mini balance 65 -> 75 -> 60 verified, both overflows rejected');
