@@ -50,3 +50,36 @@ the integration test and is not tuned for throughput.
 The test compiles the same scalar Atto balance function to ESM and a Mini
 native object before starting the cluster. The ESM export executes inside a Node Worker actor using a copied mailbox request. The Node host drives admission,
 suspension and publication. This is not a guest actor ABI or OresVM test.
+
+## Bounded transactions and reconciliation
+
+Use `EtcdStore::lock_batch` on a blocking worker. It acquires 1–32 distinct
+resources in sorted order. Busy resources fail acquisition. Partial grants
+unwind through conditional release. Reads are individual observations.
+Commit validates every observed revision and current lease generation, writes
+one value per key (256 KiB total), records the decision and removes the
+leases in one etcd transaction. Use zero for an absent value. All written
+values and the immutable receipt share the same revision. The guard is
+consumed by commit. Explicit renewal is available while the guard lives.
+A crashed worker stops renewing. Server expiry may take longer than the TTL.
+
+The trusted caller must persist the operation ID and canonical intent before
+dispatch, reserve IDs across the entire namespace and keep credentials out
+of guest code. The transfer adapter binds the original owner, source,
+destination and amount. Reconcile with those same fields even after restart.
+Generic batch users supply their own complete intent encoding. Receipt keys
+remain permanently reserved. Do not delete receipts or reuse IDs.
+
+* A committed receipt gives the original revision, even after subsequent writes.
+* A missing receipt is pending. A late RPC may still commit.
+* cancel_or_resolve races a permanent abort against the same absent receipt.
+  Whichever transaction wins determines the final result.
+* A different intent for an existing ID is rejected. Transport errors leave
+  the outcome unknown until a linearizable lookup succeeds.
+
+The Node adapter executes short positive i64 transfers between existing
+nonnegative i64 balances in one trust domain. Each child renews once before
+publication. Cancellation after dispatch terminates the child and attempts
+durable resolution. Orphaned grants expire on the server. Admission is
+bounded per provider. Cross-cluster transactions, durable client request
+journaling and automatic receipt cleanup are outside this implementation.

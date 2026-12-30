@@ -23,3 +23,7 @@ atto-storage-sqlite = { git = "https://github.com/atto-open-infra/atto-storage-s
 [[example]]
 name = "actor_grant"
 required-features = ["etcd"]
+
+[[example]]
+name = "transfer"
+required-features = ["etcd"]
