@@ -61,10 +61,10 @@ const actor=spawnNodeActor({moduleUrl:new URL('../target/balance.mjs',import.met
 let jsRevision;
 try {
   await actor.ready;
-  const transition=(...args)=>actor.request({args});
-  jsRevision=await second.runTransition(job(7),transition,10n);
+  const {apply}=await import('../target/update.mjs');
+  jsRevision=await apply(second,job(7),actor,10n);
   assert.ok(jsRevision>next);
-  await assert.rejects(second.runTransition(job(8),transition,(1n<<63n)-1n),/OVERFLOW/);
+  await assert.rejects(apply(second,job(8),actor,(1n<<63n)-1n),/OVERFLOW/);
 } finally {
   await actor.close();
 }
@@ -84,4 +84,4 @@ await assert.rejects(third.run(job(10),async (write,signal,snapshot)=>{
 await second.run(job(11),async (_write,_signal,snapshot)=>{
   assert.equal((await snapshot()).value,60n);
 });
-console.log('compiled Worker actor and native Mini balance 65 -> 75 -> 60 verified, both overflows rejected');
+console.log('compiled transaction entry, Worker actor and native Mini balance 65 -> 75 -> 60 verified, both overflows rejected');
