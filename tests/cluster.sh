@@ -71,6 +71,9 @@ for i in 1 2 3; do
  elected=$(echo "$status" | grep -oE '"leader":[0-9]+' | cut -d: -f2)
  if [[ "$member" == "$elected" ]]; then leader=$i; fi
 done
+if [[ -n "${ATTO_ACTOR_HOST:-}" ]]; then
+  timeout 75 node tests/actor-host.mjs
+fi
 probe "$leader" create
 echo "Stopping elected leader n$leader"
 stop "$leader"
