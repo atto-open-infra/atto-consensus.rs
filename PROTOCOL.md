@@ -48,5 +48,5 @@ as the fallback. The provider runs one process per attempt for isolation in
 the integration test and is not tuned for throughput.
 
 The test compiles the same scalar Atto balance function to ESM and a Mini
-native object before starting the cluster. The Node host drives admission,
+native object before starting the cluster. The ESM export executes inside a Node Worker actor using a copied mailbox request. The Node host drives admission,
 suspension and publication. This is not a guest actor ABI or OresVM test.

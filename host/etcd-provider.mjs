@@ -34,14 +34,22 @@ export class EtcdProvider {
       {env:this.#env,stdio:['pipe','pipe','ignore'],timeout:(this.#ttl+30)*1000,killSignal:'SIGKILL'});
     this.#active++;
     child.once('close',()=>{this.#active--;});
-    child.on('error',()=>child.stdout.destroy());
-    child.stdin.on('error',()=>child.kill('SIGKILL'));
+    const stopped=new Promise(resolve=>{
+      const fail=()=>{resolve({done:true});child.kill('SIGKILL');};
+      child.once('error',fail);
+      child.stdin.once('error',fail);
+      child.stdout.once('error',fail);
+      child.once('close',()=>resolve({done:true}));
+    });
     const lines=createInterface({input:child.stdout})[Symbol.asyncIterator]();
     async function rpc(command) {
-      const timer=setTimeout(()=>child.kill('SIGKILL'),20000);
+      let timer;
+      const timeout=new Promise(resolve=>{
+        timer=setTimeout(()=>{resolve({done:true});child.kill('SIGKILL');},20000);
+      });
       try {
         if(command)child.stdin.write(command+'\n');
-        const {value,done}=await lines.next();
+        const {value,done}=await Promise.race([lines.next(),stopped,timeout]);
         if(done)throw failure('E_PROVIDER_CLOSED');
         return value;
       } finally {clearTimeout(timer);}
