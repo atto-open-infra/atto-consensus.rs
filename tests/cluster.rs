@@ -34,6 +34,7 @@ fn cluster() {
     match phase.as_str() {
         "create" => {
             let mut rival = connect(cluster_id).unwrap();
+            qualify_batch(&mut store, &mut rival);
             let mut old = store.try_acquire("balance", 1, 30).unwrap();
             assert!(matches!(
                 rival.try_acquire("balance", 2, 5),
@@ -100,7 +101,14 @@ fn cluster() {
                     &read("probe.key"),
                 )
                 .unwrap();
-                for (key, value) in [("42", 60_i64), ("43", 7_i64)] {
+                use atto_consensus::etcd::lock::batch::{Operation, Outcome};
+                let op = Operation::new(101, b"transfer-v1/1/42/43/10").unwrap();
+                let Outcome::Committed(rev) = host.resolve(&op).unwrap() else {
+                    panic!("missing receipt")
+                };
+                assert_eq!(host.read_value("42").unwrap().unwrap().revision, rev);
+                assert_eq!(host.read_value("43").unwrap().unwrap().revision, rev);
+                for (key, value) in [("42", 50_i64), ("43", 17_i64)] {
                     assert_eq!(
                         host.read_value(key).unwrap().unwrap().bytes,
                         value.to_be_bytes()
@@ -122,4 +130,57 @@ fn cluster() {
         _ => panic!("unknown phase"),
     }
     println!("{phase} verified on node {node}");
+}
+
+fn qualify_batch(store: &mut EtcdStore, rival: &mut EtcdStore) {
+    use atto_consensus::etcd::lock::batch::{Operation, Outcome, Write};
+    let op = Operation::new(91, b"bounded batch").unwrap();
+    let keys = ["ledger-a", "ledger-b"];
+    let writes = |rev| {
+        vec![
+            Write {
+                key: "ledger-a",
+                expected: 0,
+                bytes: vec![1],
+            },
+            Write {
+                key: "ledger-b",
+                expected: rev,
+                bytes: vec![2],
+            },
+        ]
+    };
+    assert!(store.lock_batch(&["ledger-a", "ledger-a"], 1, 15).is_err());
+    let held = rival.try_acquire(keys[1], 2, 15).unwrap();
+    assert!(store.lock_batch(&keys, 1, 15).is_err());
+    let free = rival.try_acquire(keys[0], 2, 15).unwrap();
+    rival.release(free).unwrap();
+    rival.release(held).unwrap();
+    let guard = store.lock_batch(&keys, 1, 15).unwrap();
+    assert_eq!(guard.commit(&op, writes(1)), Err(Error::PreconditionFailed));
+    assert_eq!(store.read_value(keys[0]).unwrap(), None);
+    assert_eq!(store.resolve(&op).unwrap(), Outcome::Pending);
+    let stale = store.lock_batch(&keys, 1, 1).unwrap();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let successor = loop {
+        match rival.try_acquire(keys[0], 2, 15) {
+            Ok(g) => break g,
+            Err(Error::PreconditionFailed) if std::time::Instant::now() < until => {
+                std::thread::sleep(std::time::Duration::from_millis(250))
+            }
+            _ => panic!("batch lease did not expire"),
+        }
+    };
+    assert_eq!(stale.commit(&op, writes(0)), Err(Error::PreconditionFailed));
+    assert!(store.try_acquire(keys[0], 1, 15).is_err());
+    rival.release(successor).unwrap();
+    assert_eq!(store.read_value(keys[1]).unwrap(), None);
+    let late = store.lock_batch(&keys, 1, 15).unwrap();
+    assert_eq!(rival.cancel_or_resolve(&op).unwrap(), Outcome::Aborted);
+    assert_eq!(late.commit(&op, writes(0)), Err(Error::PreconditionFailed));
+    assert_eq!(store.read_value(keys[0]).unwrap(), None);
+    assert_eq!(store.read_value(keys[1]).unwrap(), None);
+    println!(
+        "partial acquisition cleanup, stale revisions, expired batch and late commit rejected"
+    );
 }

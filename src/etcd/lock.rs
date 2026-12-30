@@ -182,3 +182,4 @@ impl EtcdStore {
         }))
     }
 }
+pub mod batch;

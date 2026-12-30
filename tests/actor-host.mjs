@@ -85,3 +85,30 @@ await second.run(job(11),async (_write,_signal,snapshot)=>{
   assert.equal((await snapshot()).value,60n);
 });
 console.log('compiled transaction entry, Worker actor and native Mini balance 65 -> 75 -> 60 verified, both overflows rejected');
+
+const {TransferProvider}=await import('../host/transfer.mjs');
+const {transfer}=await import('../target/transfer.mjs');
+const transfers=node=>new TransferProvider({
+  binary:resolve('target/debug/examples/transfer'),
+  env:{ATTO_NAMESPACE:'actor-host',ATTO_TLS_DIR:process.env.ATTO_FIXTURES,
+       ATTO_CLUSTER_ID:process.env.ATTO_CLUSTER_ID,ATTO_ENDPOINTS:'https://127.0.0.1:1237'+node}
+});
+const request={operationId:101n,owner:1n,from:42n,to:43n};
+const peer=transfers(2);
+await assert.rejects(peer.resolve(request,10n),{code:'E_COORDINATION_OUTCOME_UNKNOWN'});
+// Deliberately discard the successful reply, then reconcile on another process.
+await transfer(transfers(1),request,10n);
+const decision=await peer.resolve(request,10n);
+assert.equal(await transfer(transfers(3),request,10n),decision);
+assert.equal(await peer.cancelOrResolve(request,10n),decision);
+await assert.rejects(transfer(peer,request,11n),{code:'E_OPERATION_MISMATCH'});
+const cancelledRequest={...request,operationId:102n};
+await assert.rejects(peer.cancelOrResolve(cancelledRequest,2n),{code:'E_TRANSACTION_ABORTED'});
+await assert.rejects(transfer(transfers(1),cancelledRequest,2n),{code:'E_TRANSACTION_ABORTED'});
+await assert.rejects(transfer(peer,{...request,operationId:103n},99n),{code:'E_TRANSACTION_ABORTED'});
+for(const [key,value] of [[42,50n],[43,17n]]){
+  await second.run(job(key,key),async (_write,_signal,snapshot)=>{
+    assert.deepEqual(await snapshot(),{revision:decision,value});
+  });
+}
+console.log('compiled affine transfer, shared revision, replay, mismatch, cancellation and insufficient funds verified');

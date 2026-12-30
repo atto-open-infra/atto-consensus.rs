@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.js
-          ref: a3285d049514dda14624bae3c9f9cf4208a40d26
+          ref: 7e2c849da522ad4336bfedba70f49182f29a787a
           path: actor-host
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -33,10 +33,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - run: cargo build --features etcd --example actor_grant
+      - run: cargo build --features etcd --example actor_grant --example transfer
       - run: cargo build --locked --manifest-path mini/Cargo.toml
       - run: |
-          node --test actor-host/tests/transaction-update.test.mjs tests/provider.test.mjs actor-host/tests/actor-coordination.test.mjs actor-host/tests/durable-lock-queues*.mjs actor-host/tests/durable-queue-*.mjs
+          node --test actor-host/tests/transaction-transfer.test.mjs actor-host/tests/transaction-update.test.mjs tests/provider.test.mjs actor-host/tests/actor-coordination.test.mjs actor-host/tests/durable-lock-queues*.mjs actor-host/tests/durable-queue-*.mjs
           node tests/compile-balance.mjs
           mini/target/debug/atto-mini emit-object < target/balance.atto > target/balance.o
           cc -std=c11 -Wall -Werror tests/balance.c target/balance.o -o target/balance
