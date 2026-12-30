@@ -90,6 +90,24 @@ fn cluster() {
             authority::commit(&mut store, "order", &b.guard(), b"committed".to_vec()).unwrap();
         }
         "recover" => {
+            if env::var_os("ATTO_ACTOR_HOST").is_some() {
+                let host = EtcdStore::connect(
+                    &[format!("https://127.0.0.1:1237{node}")],
+                    cluster_id,
+                    "actor-host",
+                    &read("client-ca.pem"),
+                    &read("probe.pem"),
+                    &read("probe.key"),
+                )
+                .unwrap();
+                for (key, value) in [("42", 60_i64), ("43", 7_i64)] {
+                    assert_eq!(
+                        host.read_value(key).unwrap().unwrap().bytes,
+                        value.to_be_bytes()
+                    );
+                }
+                println!("actor host values recovered on member {node}");
+            }
             assert_eq!(
                 store.read_value("balance").unwrap().unwrap().bytes,
                 b"after"

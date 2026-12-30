@@ -19,3 +19,7 @@ etcd = ["dep:etcd-client","dep:tokio"]
 atto-fencing = { git = "https://github.com/atto-open-infra/atto-fencing.rs.git", rev = "55b58d00b87c1c7d4d8dbc533c9d530f77ecdd31" }
 tempfile = "3"
 atto-storage-sqlite = { git = "https://github.com/atto-open-infra/atto-storage-sqlite.rs.git", rev = "e73c04b674e196826408a4f53120151f52baaf84" }
+
+[[example]]
+name = "actor_grant"
+required-features = ["etcd"]

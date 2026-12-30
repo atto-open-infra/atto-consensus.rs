@@ -22,3 +22,31 @@ A failed RPC has unknown outcome. Reconcile by reading application state,
 use application request IDs and wait for expiry if a grant was lost. Never
 assume this protocol fences other databases, survives cluster rollback,
 provides fair queuing or elects a new application leader automatically.
+
+## Actor host integration
+
+The Node EtcdProvider is a trusted host adapter for the pinned actor host in
+the raft job. The Rust actor_grant example owns one lease per child. Pass an
+absolute trusted binary path and an allowlisted environment containing
+ATTO_ENDPOINTS (comma-separated HTTPS endpoints), ATTO_CLUSTER_ID,
+ATTO_NAMESPACE and ATTO_TLS_DIR. Use a separate authorized namespace per
+tenant. The TLS directory contains client-ca.pem, probe.pem and probe.key.
+Never grant the guest access to those files, child handles or environment.
+Actor IDs and incarnations must be unique positive 32-bit pairs across
+processes for the lifetime of the namespace.
+
+The adapter admits at most 16 simultaneous children by default. Each holds
+one grant, accepts one optional snapshot read, at most one conditional write,
+then release. The protocol uses decimal signed i64 values and revisions over
+private pipes. An absent value reads as zero with revision zero. Durable
+values use eight-byte big-endian signed integers. Stale reads confer no
+authority. Each write compares both grant generation and expected revision.
+Use short operations. No automatic renewal, fairness across processes or
+durable operation deduplication is provided. Failure after dispatch may mean
+a committed write. Never replay blindly. Child loss leaves server-side expiry
+as the fallback. The provider runs one process per attempt for isolation in
+the integration test and is not tuned for throughput.
+
+The test compiles the same scalar Atto balance function to ESM and a Mini
+native object before starting the cluster. The ESM export executes inside a Node Worker actor using a copied mailbox request. The Node host drives admission,
+suspension and publication. This is not a guest actor ABI or OresVM test.
